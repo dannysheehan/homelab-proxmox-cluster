@@ -1,0 +1,26 @@
+# Ceph PG Repair Progress
+
+- [x] Enable `mon.pve4`
+- [x] Verify `pve4` monitor is in quorum
+- [ ] Repair inconsistent PGs
+    - [/] 2.0
+    - [/] 2.1
+    - [/] 2.2
+    - [/] 2.3
+    - [/] 2.5
+    - [/] 2.7
+    - [/] 2.8
+    - [/] 2.9
+    - [/] 2.b
+    - [/] 2.d
+    - [/] 2.10
+    - [/] 2.11
+    - [/] 2.13
+    - [/] 2.14
+    - [/] 2.16
+    - [/] 2.17
+    - [/] 2.18
+    - [/] 2.1c
+    - [/] 2.1d
+    - [/] 2.1e
+- [ ] Monitor health for stability
