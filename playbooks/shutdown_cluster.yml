@@ -1,0 +1,72 @@
+---
+- name: Confirm planned Proxmox and Ceph cluster shutdown
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require explicit shutdown confirmation
+      ansible.builtin.assert:
+        that:
+          - confirm_shutdown | default(false) | bool
+        fail_msg: >-
+          Refusing to shut down the cluster. Re-run with
+          -e confirm_shutdown=true after stopping workloads and checking backups.
+        success_msg: Shutdown confirmation received.
+
+- name: Set Ceph maintenance flags
+  hosts: ceph_admin
+  gather_facts: false
+  tasks:
+    - name: Set planned-maintenance OSD flags
+      ansible.builtin.command:
+        cmd: "ceph osd set {{ item }}"
+      loop:
+        - noout
+        - nobackfill
+        - norecover
+        - norebalance
+      register: ceph_flag_set
+      changed_when: "'set' in ceph_flag_set.stdout or ceph_flag_set.rc == 0"
+
+- name: Power off secondary Proxmox nodes
+  hosts: pve1,pve2,pve3
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Power off node
+      ansible.builtin.command:
+        cmd: poweroff
+      async: 1
+      poll: 0
+      ignore_unreachable: true
+
+    - name: Pause between node shutdowns
+      ansible.builtin.pause:
+        seconds: 5
+      delegate_to: localhost
+
+- name: Power off current Ceph monitor leader
+  hosts: pve4
+  gather_facts: false
+  tasks:
+    - name: Power off leader node
+      ansible.builtin.command:
+        cmd: poweroff
+      async: 1
+      poll: 0
+      ignore_unreachable: true
+
+    - name: Wait before powering off admin node
+      ansible.builtin.pause:
+        seconds: 5
+      delegate_to: localhost
+
+- name: Power off admin node last
+  hosts: pve0
+  gather_facts: false
+  tasks:
+    - name: Power off admin node
+      ansible.builtin.command:
+        cmd: poweroff
+      async: 1
+      poll: 0
+      ignore_unreachable: true

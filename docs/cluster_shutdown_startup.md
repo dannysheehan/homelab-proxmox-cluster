@@ -39,7 +39,15 @@ Physically power on all nodes. Wait 3-5 minutes for Proxmox and Corosync to init
 Check that both Proxmox and Ceph have quorum:
 ```bash
 pvecm status
-ceph mon stat
+timeout 20s ceph mon stat
+```
+
+Do not run unbounded `ceph mon stat` during recovery automation. If monitors are down or unreachable, it can hang. The helper scripts and Ansible playbooks use bounded Ceph command timeouts.
+
+Before clearing Ceph maintenance flags, also confirm the Realtek USB Ceph NIC recovery service is active and each node has its `10.10.10.x` interface:
+
+```bash
+ansible proxmox_nodes -m shell -a 'systemctl is-active realtek-usb-lan-recover.service; ip -br addr | grep -E "enx|10.10.10"'
 ```
 
 ### Step 3: Unset Maintenance Flags
@@ -53,4 +61,11 @@ for flag in noout nobackfill norecover norebalance; do ceph osd unset $flag; don
 ## 4. Automation Scripts
 Two helper scripts are provided in the `scripts/` directory:
 - **`scripts/shutdown_cluster.sh`**: Automates flag setting and node power-off.
-- **`scripts/startup_cluster.sh`**: Automates the unsetting of flags once nodes are up.
+- **`scripts/startup_cluster.sh`**: Automates the unsetting of flags once nodes are up. Ceph commands are bounded by `CEPH_TIMEOUT` to avoid hanging when monitors are unreachable.
+
+Ansible equivalents:
+
+```bash
+ansible-playbook playbooks/shutdown_cluster.yml -e confirm_shutdown=true
+ansible-playbook playbooks/startup_cluster.yml -e ceph_command_timeout=30
+```

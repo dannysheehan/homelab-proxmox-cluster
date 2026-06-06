@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.python-version
+.venv/
+venv/
+env/
+ENV/
+pip-wheel-metadata/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Ansible
+*.retry
+.ansible/
+.ansible_async/
+ansible.log
+fact_cache/
+vault_password*
+*.vault-password
+
+# Local overrides and secrets
+*.local
+*.local.yml
+*.local.yaml
+inventory/*local*
+inventory/*secret*
+inventory/*vault*
+
+# Editors and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

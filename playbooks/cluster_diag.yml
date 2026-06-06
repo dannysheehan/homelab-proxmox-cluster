@@ -1,0 +1,14 @@
+---
+- name: Run cluster diagnostics across Proxmox nodes
+  hosts: proxmox_nodes
+  gather_facts: false
+  strategy: free
+  tasks:
+    - name: Run diagnostic helper script
+      ansible.builtin.script: ../scripts/cluster_diag.sh
+      register: cluster_diag
+      changed_when: false
+
+    - name: Show diagnostic output
+      ansible.builtin.debug:
+        msg: "{{ cluster_diag.stdout_lines }}"

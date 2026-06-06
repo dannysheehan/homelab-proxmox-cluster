@@ -1,0 +1,61 @@
+---
+- name: Install Realtek USB Ceph NIC boot recovery
+  hosts: proxmox_nodes
+  gather_facts: false
+  tasks:
+    - name: Install usb_modeswitch
+      ansible.builtin.apt:
+        name: usb-modeswitch
+        state: present
+        update_cache: true
+
+    - name: Install Realtek USB LAN recovery helper
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/realtek-usb-lan-recover
+        owner: root
+        group: root
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          set -eu
+
+          switch_msg="555342430860d9a9c0000000800006e0000000000000000000000000000000"
+
+          if lsusb | grep -q "0bda:8151"; then
+              usb_modeswitch -v 0bda -p 8151 -V 0bda -P 8152 -M "${switch_msg}" || true
+              sleep 5
+          fi
+
+          iface="$(awk '/^auto enx6c1ff/ {print $2; exit}' /etc/network/interfaces)"
+          if [ -n "${iface}" ] && ip link show "${iface}" >/dev/null 2>&1; then
+              ifup "${iface}" 2>/dev/null || true
+              ip link set "${iface}" up || true
+          fi
+
+    - name: Install Realtek USB LAN recovery service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/realtek-usb-lan-recover.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Recover Realtek USB Ceph NIC from storage mode
+          After=local-fs.target systemd-udev-settle.service
+          Before=network-online.target ceph-mon.target ceph-mgr.target ceph-osd.target
+          Wants=systemd-udev-settle.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/realtek-usb-lan-recover
+          RemainAfterExit=yes
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Enable and run Realtek USB LAN recovery service
+      ansible.builtin.systemd:
+        name: realtek-usb-lan-recover.service
+        daemon_reload: true
+        enabled: true
+        state: started

@@ -1,0 +1,13 @@
+---
+- name: Check Ceph health from the admin node
+  hosts: ceph_admin
+  gather_facts: false
+  tasks:
+    - name: Run Ceph health helper script
+      ansible.builtin.script: ../scripts/check_ceph_health.sh
+      register: ceph_health
+      changed_when: false
+
+    - name: Show Ceph health output
+      ansible.builtin.debug:
+        msg: "{{ ceph_health.stdout_lines }}"

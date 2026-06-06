@@ -1,0 +1,32 @@
+---
+- name: Clear Ceph maintenance flags after cluster startup
+  hosts: ceph_admin
+  gather_facts: false
+  vars:
+    startup_ceph_timeout: >-
+      {{
+        ceph_command_timeout
+        | default(lookup('ansible.builtin.env', 'CEPH_TIMEOUT'), true)
+        | default(20, true)
+      }}
+  tasks:
+    - name: Run startup helper script
+      ansible.builtin.script: ../scripts/startup_cluster.sh
+      environment:
+        CEPH_TIMEOUT: "{{ startup_ceph_timeout }}"
+      register: startup_cluster
+      changed_when: false
+      failed_when: false
+
+    - name: Show startup output
+      ansible.builtin.debug:
+        msg: "{{ startup_cluster.stdout_lines }}"
+
+    - name: Require successful startup cleanup
+      ansible.builtin.assert:
+        that:
+          - startup_cluster.rc == 0
+        fail_msg: >-
+          Startup cleanup did not complete. Ceph monitors may still be unreachable;
+          maintenance flags were not cleared.
+        success_msg: Ceph startup cleanup completed.

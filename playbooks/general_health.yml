@@ -1,0 +1,156 @@
+---
+- name: Run general Proxmox node health checks
+  hosts: proxmox_nodes
+  gather_facts: false
+  ignore_unreachable: true
+  vars:
+    ceph_peer_hosts: "{{ groups['proxmox_nodes'] | difference([inventory_hostname]) }}"
+  tasks:
+    - name: Confirm Ansible can connect to the node
+      ansible.builtin.ping:
+
+    - name: Check Proxmox web UI port from the Ansible controller
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: 8006
+        timeout: 3
+        state: started
+      delegate_to: localhost
+      register: pve_web_port
+      changed_when: false
+      failed_when: false
+
+    - name: Check uptime and Proxmox version
+      ansible.builtin.command:
+        cmd: "{{ item }}"
+      loop:
+        - uptime
+        - pveversion
+      register: node_basics
+      changed_when: false
+      failed_when: false
+
+    - name: Check critical Proxmox services
+      ansible.builtin.command:
+        cmd: "systemctl is-active {{ item }}"
+      loop: "{{ proxmox_critical_services }}"
+      register: proxmox_services
+      changed_when: false
+      failed_when: false
+
+    - name: Check Proxmox cluster status
+      ansible.builtin.command:
+        cmd: "timeout 10s {{ item }}"
+      loop:
+        - pvecm status
+        - pvecm nodes
+      register: pvecm_status
+      changed_when: false
+      failed_when: false
+
+    - name: Check expected mounts
+      ansible.builtin.command:
+        cmd: "findmnt -rn {{ item }}"
+      loop: "{{ expected_mounts }}"
+      register: mount_status
+      changed_when: false
+      failed_when: false
+
+    - name: List local block devices and mounts
+      ansible.builtin.command:
+        cmd: "lsblk -e7 -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL,SERIAL"
+      register: block_devices
+      changed_when: false
+      failed_when: false
+
+    - name: List local Ceph OSD directories
+      ansible.builtin.shell: |
+        if [ -d /var/lib/ceph/osd ]; then
+          find /var/lib/ceph/osd -maxdepth 1 -mindepth 1 -type d -printf '%f\n' | sort
+        else
+          echo "/var/lib/ceph/osd is missing"
+          exit 1
+        fi
+      register: osd_directories
+      changed_when: false
+      failed_when: false
+
+    - name: Count local Ceph OSD directories
+      ansible.builtin.shell: |
+        if [ -d /var/lib/ceph/osd ]; then
+          find /var/lib/ceph/osd -maxdepth 1 -mindepth 1 -type d | wc -l
+        else
+          echo 0
+        fi
+      register: osd_directory_count
+      changed_when: false
+      failed_when: false
+
+    - name: Check local Ceph units
+      ansible.builtin.command:
+        cmd: "systemctl list-units 'ceph-*' --state=active,failed,inactive --no-pager --plain"
+      register: ceph_units
+      changed_when: false
+      failed_when: false
+
+    - name: Check Ceph network reachability to peer nodes
+      ansible.builtin.command:
+        cmd: "ping -c 1 -W 2 {{ hostvars[item].ceph_ip }}"
+      loop: "{{ ceph_peer_hosts }}"
+      register: ceph_peer_ping
+      changed_when: false
+      failed_when: false
+
+    - name: Show per-node health report
+      ansible.builtin.debug:
+        msg:
+          host: "{{ inventory_hostname }}"
+          proxmox_web_port_8006: "rc={{ 1 if (pve_web_port.failed | default(false)) else 0 }} msg={{ pve_web_port.msg | default('reachable') }}"
+          basics: "{{ node_basics.results | map(attribute='stdout_lines') | list }}"
+          proxmox_services: |
+            {% for result in proxmox_services.results %}
+            {{ result.item }}: {{ result.stdout | default('') }} (rc={{ result.rc | default('n/a') }})
+            {% endfor %}
+          pvecm: "{{ pvecm_status.results | map(attribute='stdout_lines') | list }}"
+          expected_mounts: |
+            {% for result in mount_status.results %}
+            {{ result.item }}: rc={{ result.rc | default('n/a') }}
+            {% endfor %}
+          block_devices: "{{ block_devices.stdout_lines }}"
+          osd_directories: "{{ osd_directories.stdout_lines }}"
+          osd_directory_count: "{{ osd_directory_count.stdout | default('unknown') }} expected={{ expected_osd_directories }}"
+          ceph_units: "{{ ceph_units.stdout_lines }}"
+          ceph_peer_ping: |
+            {% for result in ceph_peer_ping.results %}
+            {{ result.item }} ({{ hostvars[result.item].ceph_ip }}): rc={{ result.rc | default('n/a') }}
+            {% endfor %}
+
+- name: Run cluster-level Ceph checks from the admin node
+  hosts: ceph_admin
+  gather_facts: false
+  ignore_unreachable: true
+  tasks:
+    - name: Check Ceph cluster status with bounded runtime
+      ansible.builtin.command:
+        cmd: "timeout {{ ceph_command_timeout | default(20) }}s {{ item }}"
+      loop:
+        - ceph -s
+        - ceph health detail
+        - ceph osd tree
+        - ceph osd df tree
+        - ceph mon stat
+      register: ceph_cluster_status
+      changed_when: false
+      failed_when: false
+
+    - name: Show cluster-level Ceph report
+      ansible.builtin.debug:
+        msg:
+          host: "{{ inventory_hostname }}"
+          ceph_command_timeout_seconds: "{{ ceph_command_timeout | default(20) }}"
+          ceph_checks: |
+            {% for result in ceph_cluster_status.results %}
+            {{ result.item }}: rc={{ result.rc | default('n/a') }}
+            {% endfor %}
+          ceph_output: "{{ ceph_cluster_status.results | map(attribute='stdout_lines') | list }}"
+          ceph_errors: "{{ ceph_cluster_status.results | map(attribute='stderr_lines') | list }}"
