@@ -18,13 +18,22 @@ for flag in noout nobackfill norecover norebalance; do ceph osd set $flag; done
 ```
 
 ### Step 2: Shutdown Proxmox Nodes
-Shut down the nodes in sequence. It is best to shut down the **Monitor Leader** last.
+Shut down the nodes in sequence. It is best to shut down non-leader nodes first, the current **Ceph monitor leader** next, and the admin/local node (`pve0`) last.
+
+The Ceph monitor leader can change after monitor restarts or elections. Do not hardcode `pve4` as the leader. Detect it live:
+
 ```bash
-# Example sequence
+ceph quorum_status -f json
+```
+
+The Ansible shutdown playbook and `scripts/shutdown_cluster.sh` both detect the current leader dynamically. Ceph monitor name `pve` maps to inventory/admin host `pve0`.
+
+```bash
+# Example only. Actual leader may differ.
 ssh root@pve1 poweroff
 ssh root@pve2 poweroff
 ssh root@pve3 poweroff
-ssh root@pve4 poweroff  # Leader
+ssh root@pve4 poweroff  # Current leader, if detected as leader
 ssh root@pve0 poweroff
 ```
 

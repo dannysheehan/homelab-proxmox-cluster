@@ -12,13 +12,29 @@
           -e confirm_shutdown=true after stopping workloads and checking backups.
         success_msg: Shutdown confirmation received.
 
-- name: Set Ceph maintenance flags
+- name: Prepare Ceph and calculate shutdown order
   hosts: ceph_admin
   gather_facts: false
+  vars:
+    shutdown_ceph_timeout: "{{ ceph_command_timeout | default(20) }}"
   tasks:
+    - name: Detect current Ceph monitor leader
+      ansible.builtin.shell: |
+        set -eu
+        timeout {{ shutdown_ceph_timeout }}s ceph quorum_status -f json | python3 -c 'import json, sys; data = json.load(sys.stdin); rank = data.get("quorum_leader"); mons = data.get("monmap", {}).get("mons", []); leader = data.get("quorum_leader_name") or next((mon.get("name") for mon in mons if mon.get("rank") == rank), None); assert leader, "Unable to determine Ceph monitor leader"; print("pve0" if leader == "pve" else leader)'
+      register: ceph_leader_host
+      changed_when: false
+
+    - name: Validate detected Ceph monitor leader
+      ansible.builtin.assert:
+        that:
+          - ceph_leader_host.stdout in groups['proxmox_nodes']
+        fail_msg: "Detected Ceph leader {{ ceph_leader_host.stdout }} is not in the proxmox_nodes inventory group."
+        success_msg: "Detected Ceph monitor leader: {{ ceph_leader_host.stdout }}"
+
     - name: Set planned-maintenance OSD flags
       ansible.builtin.command:
-        cmd: "ceph osd set {{ item }}"
+        cmd: "timeout {{ shutdown_ceph_timeout }}s ceph osd set {{ item }}"
       loop:
         - noout
         - nobackfill
@@ -27,10 +43,17 @@
       register: ceph_flag_set
       changed_when: "'set' in ceph_flag_set.stdout or ceph_flag_set.rc == 0"
 
+    - name: Store calculated shutdown order
+      ansible.builtin.set_fact:
+        shutdown_secondary_nodes_list: "{{ groups['proxmox_nodes'] | difference(['pve0', ceph_leader_host.stdout]) }}"
+        shutdown_leader_node_name: "{{ ceph_leader_host.stdout }}"
+
 - name: Power off secondary Proxmox nodes
-  hosts: pve1,pve2,pve3
+  hosts: proxmox_nodes
   gather_facts: false
   serial: 1
+  vars:
+    shutdown_admin_host: "{{ groups['ceph_admin'][0] }}"
   tasks:
     - name: Power off node
       ansible.builtin.command:
@@ -38,15 +61,19 @@
       async: 1
       poll: 0
       ignore_unreachable: true
+      when: inventory_hostname in hostvars[shutdown_admin_host].shutdown_secondary_nodes_list
 
     - name: Pause between node shutdowns
       ansible.builtin.pause:
         seconds: 5
       delegate_to: localhost
+      when: inventory_hostname in hostvars[shutdown_admin_host].shutdown_secondary_nodes_list
 
 - name: Power off current Ceph monitor leader
-  hosts: pve4
+  hosts: proxmox_nodes
   gather_facts: false
+  vars:
+    shutdown_admin_host: "{{ groups['ceph_admin'][0] }}"
   tasks:
     - name: Power off leader node
       ansible.builtin.command:
@@ -54,11 +81,17 @@
       async: 1
       poll: 0
       ignore_unreachable: true
+      when:
+        - hostvars[shutdown_admin_host].shutdown_leader_node_name != 'pve0'
+        - inventory_hostname == hostvars[shutdown_admin_host].shutdown_leader_node_name
 
     - name: Wait before powering off admin node
       ansible.builtin.pause:
         seconds: 5
       delegate_to: localhost
+      when:
+        - hostvars[shutdown_admin_host].shutdown_leader_node_name != 'pve0'
+        - inventory_hostname == hostvars[shutdown_admin_host].shutdown_leader_node_name
 
 - name: Power off admin node last
   hosts: pve0

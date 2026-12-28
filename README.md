@@ -35,7 +35,7 @@ June 2026 operational findings:
 - **`playbooks/cluster_diag.yml`**: Runs `scripts/cluster_diag.sh` across all Proxmox nodes.
 - **`playbooks/check_ceph_health.yml`**: Runs `scripts/check_ceph_health.sh` from `pve0`.
 - **`playbooks/startup_cluster.yml`**: Runs `scripts/startup_cluster.sh` from `pve0`.
-- **`playbooks/shutdown_cluster.yml`**: Ordered cluster shutdown with an explicit confirmation guard.
+- **`playbooks/shutdown_cluster.yml`**: Ordered cluster shutdown with an explicit confirmation guard and live Ceph monitor leader detection.
 - **`playbooks/install_realtek_usb_ceph_fix.yml`**: Installs a boot-time recovery service for Realtek USB Ceph NICs that appear as storage devices.
 
 ---
