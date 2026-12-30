@@ -106,3 +106,9 @@ ansible-playbook playbooks/shutdown_cluster.yml -e confirm_shutdown=true
 - **Hardware**: The current Fanxiang S501Q NVMe OSDs all pass SMART, but all have non-zero media/data integrity error counters. Prefer reducing write amplification and planning replacement.
 - **Networking**: The Realtek USB Ceph adapters can boot as USB storage devices (`0bda:8151`) instead of NICs. Keep `realtek-usb-lan-recover.service` enabled while Ceph remains in use.
 - **Architecture direction**: Plan migration to local per-node ZFS on NVMe with scheduled replication/backups, rather than continuing to rely on Ceph over USB NICs and consumer NVMe.
+
+## AI-assisted maintenance
+
+The maintainer uses AI tools to help maintain this project, including its
+documentation. The maintainer decides which changes to merge and remains
+responsible for the project.
