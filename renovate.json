@@ -1,0 +1,86 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "Pin GitHub Actions and pre-commit hooks",
+      "matchManagers": [
+        "github-actions",
+        "pre-commit"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "Pin Docker images",
+      "matchDatasources": [
+        "docker"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "GHCR and Codeberg do not provide release timestamps; review Docker updates manually",
+      "matchDatasources": [
+        "docker"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Keep Ansible Git collection and role pins as commit SHAs",
+      "matchDepTypes": [
+        "ansible-git"
+      ],
+      "pinDigests": true
+    }
+  ],
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null
+  },
+  "ansible-galaxy": {
+    "enabled": false
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update Ansible collections from upstream Git, keeping commit SHA pins",
+      "managerFilePatterns": [
+        "/^requirements\\.yml$/"
+      ],
+      "matchStrings": [
+        "# collection: [a-z0-9_]+\\.[a-z0-9_]+\\n  - name: https://github\\.com/(?<depName>[\\w.-]+/[\\w.-]+)\\.git\\n    type: git\\n    version: \"(?<currentDigest>[a-f0-9]{40})\" # tag=(?<currentValue>v?\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver",
+      "depTypeTemplate": "ansible-git"
+    },
+    {
+      "customType": "regex",
+      "description": "Update Ansible roles from upstream Git, keeping commit SHA pins",
+      "managerFilePatterns": [
+        "/^requirements\\.yml$/"
+      ],
+      "matchStrings": [
+        "# role: [^\\n]+\\n  - src: https://github\\.com/(?<depName>[\\w.-]+/[\\w.-]+)\\.git\\n    scm: git\\n    version: \"(?<currentDigest>[a-f0-9]{40})\" # tag=(?<currentValue>v?\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver",
+      "depTypeTemplate": "ansible-git"
+    },
+    {
+      "customType": "regex",
+      "description": "Update version variables annotated with renovate comments",
+      "managerFilePatterns": [
+        "/\\.ya?ml$/",
+        "/(^|/)(defaults|vars|inventory|group_vars|host_vars|molecule)/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?\\r?\\n[ \\t]*(?:-\\s+)?[A-Za-z0-9_.\"'-]+\\s*[:=]\\s*[\"']?(?<currentValue>[^\"'\\s#]+)"
+      ]
+    }
+  ]
+}

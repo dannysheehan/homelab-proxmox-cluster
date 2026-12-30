@@ -62,6 +62,8 @@ The Ansible inventory logs in as `root` to:
 - `pve3.home.ftmon.org`
 - `pve4.home.ftmon.org`
 
+These playbooks use only `ansible.builtin`. If a collection or role is added later, pin it in `requirements.yml` to an upstream Git commit SHA and install with `--no-deps`. Do not install from Ansible Galaxy.
+
 Run diagnostics across all nodes:
 ```bash
 ansible-playbook playbooks/cluster_diag.yml
