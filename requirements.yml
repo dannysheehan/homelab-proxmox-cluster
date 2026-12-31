@@ -1,0 +1,28 @@
+---
+# This repository currently uses only ansible.builtin.
+# There are no external Ansible collections or roles.
+#
+# Future collections and roles must be installed only from their upstream Git
+# repositories, pinned to the full 40-character commit SHA of the release tag
+# currently in use. Never install from Ansible Galaxy.
+#
+# List every required collection, including transitive dependencies, and install
+# with --no-deps so Ansible cannot fetch undeclared packages from Galaxy:
+#   ansible-galaxy collection install -r requirements.yml --no-deps
+#   ansible-galaxy role install -r requirements.yml --no-deps
+#
+# Required format so Renovate can update both the SHA and the tag comment:
+#
+# collections:
+#   # collection: namespace.name
+#   - name: https://github.com/owner/repo.git
+#     type: git
+#     version: "0123456789abcdef0123456789abcdef01234567" # tag=v1.2.3
+#
+# roles:
+#   # role: role.name
+#   - src: https://github.com/owner/repo.git
+#     scm: git
+#     version: "0123456789abcdef0123456789abcdef01234567" # tag=v1.2.3
+collections: []
+roles: []
